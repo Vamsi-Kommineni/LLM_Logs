@@ -8,6 +8,8 @@ from collections.abc import Sequence
 import pytest
 
 import llm_logs as ll
+from llm_logs.stats import Stats
+from llm_logs.writer import Writer
 from tests.conftest import flushed
 
 
@@ -167,6 +169,39 @@ def test_records_arrive_in_batches() -> None:
         traced_work("x")
     assert len(flushed(sink)) == 100
     assert max(sizes) <= 25 and len(sizes) < 100
+
+
+def test_a_flush_never_hands_a_sink_more_than_batch_size(sink: ll.InMemorySink) -> None:
+    # A flush that arrives just as a batch fills is a race, and the public API
+    # cannot force it. Drive the drain step directly instead: the batch is
+    # already full on entry and more records are waiting in the queue.
+    traced_work("x")
+    record = flushed(sink)[0]
+    sizes: list[int] = []
+
+    class Counting(ll.InMemorySink):
+        def write_batch(self, records: Sequence[ll.Record]) -> None:
+            sizes.append(len(records))
+            super().write_batch(records)
+
+    writer = Writer(
+        sinks=[Counting()],
+        redactors=(),
+        pricing=None,
+        queue_size=16,
+        batch_size=3,
+        flush_interval=5.0,
+        stats=Stats(),
+    )
+    for _ in range(5):
+        writer._queue.put_nowait(record)
+    batch = [record] * 3
+
+    assert writer._drain_into(batch) is False
+    writer._process(tuple(batch))  # the loop writes what the drain left over
+
+    assert sum(sizes) == 8
+    assert max(sizes) <= 3
 
 
 def test_many_threads_can_trace_at_once(sink: ll.InMemorySink) -> None:

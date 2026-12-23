@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- A sink could receive one record more than `batch_size` when a flush arrived just as a batch filled. Batches are now never larger than `batch_size`.
+
 ## [0.1.0a1]
 
 A rewrite from scratch as an installable library. The 2024 script is kept unchanged in `legacy/`.
