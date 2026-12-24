@@ -206,10 +206,11 @@ class Writer:
             if item is _STOP:
                 stop = True
             elif isinstance(item, Record):
-                batch.append(item)
+                # The batch can already be full on entry, so make room first.
                 if len(batch) >= self._batch_size:
                     self._process(tuple(batch))
                     batch.clear()
+                batch.append(item)
         return stop
 
     def _pending_flush(self) -> int:
